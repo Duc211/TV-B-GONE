@@ -1,0 +1,109 @@
+--- original/config_store.h
++++ patched/config_store.h
+@@ -203,19 +203,22 @@
+     result = value;
+     return true;
+   }
+-  if (value[value.length() - 1] != '"') {
+-    return false;
+-  }
++  if (value[value.length() - 1] != '"') return false;
+ 
+   result = "";
+   for (size_t i = 1; i + 1 < value.length(); i++) {
+-    if (value[i] == '\\') {
+-      if (i + 1 >= value.length() - 1) {
+-        return false;
+-      }
+-      i++;
+-    }
+-    result += value[i];
++    const char ch = value[i];
++    if (ch == '\\') {
++      if (i + 2 >= value.length()) return false;
++      const char next = value[++i];
++      // Only accept escapes produced by quote(); reject malformed sequences.
++      if (next != '\\' && next != '"') return false;
++      result += next;
++    } else if (ch == '"') {
++      return false; // embedded unescaped quote
++    } else {
++      result += ch;
++    }
+   }
+   return true;
+ }
+@@ -382,7 +385,7 @@
+ 
+ inline bool load(Settings &settings, String &error)
+ {
+-  if (!LittleFS.begin(true, "/littlefs", 10, "littlefs")) {
++  if (!LittleFS.begin(false, "/littlefs", 10, "littlefs")) {
+     error = "LittleFS mount failed.";
+     return false;
+   }
+--- original/global(1).h
++++ patched/global(1).h
+@@ -6,7 +6,7 @@
+ #define IRLED 21        
+ #define TRIGGER 9       
+ 
+-#define NUM_ELEM(x) (sizeof (x) / sizeof (*(x)));
++#define NUM_ELEM(x) (sizeof (x) / sizeof (*(x)))
+ 
+ #ifdef NOP
+ #undef NOP
+--- original/webui(2).h
++++ patched/webui(2).h
+@@ -104,21 +104,18 @@
+     xhr.timeout = 5000;
+     xhr.setRequestHeader("Cache-Control", "no-cache");
+ 
++    var completed = false;
++    function finish(status, response) {
++      if (completed) return;
++      completed = true;
++      callback(status, response);
++    }
+     xhr.onreadystatechange = function () {
+-      if (xhr.readyState === 4) {
+-        callback(xhr.status, xhr.responseText);
+-      }
++      if (xhr.readyState === 4) finish(xhr.status, xhr.responseText);
+     };
+-
+-    xhr.onerror = function () {
+-      callback(0, "");
+-    };
+-
+-    xhr.ontimeout = function () {
+-      callback(0, "");
+-    };
+-
+-    xhr.send(null);
++    xhr.onerror = function () { finish(0, ""); };
++    xhr.ontimeout = function () { finish(0, ""); };
++    try { xhr.send(null); } catch (error) { finish(0, ""); }
+   }
+ 
+   function loadUiSettings() {
+--- original/settings.h
++++ patched/settings.h
+@@ -190,6 +190,7 @@
+   function loadLanguage(language, onLoaded) {
+     var request = new XMLHttpRequest();
+     request.open("GET", "/api/language", true);
++    request.timeout = 5000;
+     request.onload = function () {
+       if (request.status !== 200) return;
+       try {
+@@ -203,7 +204,8 @@
+         return;
+       }
+     };
+-    request.send();
++    request.onerror = request.ontimeout = function () {};
++    try { request.send(); } catch (error) {}
+   }
+ 
+   function formatBytes(bytes) {

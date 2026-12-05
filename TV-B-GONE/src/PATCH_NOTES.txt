@@ -1,0 +1,10 @@
+Non-IR maintenance patch (source files included):
+
+- config_store.h: LittleFS mount no longer auto-formats on mount failure; stricter quoted escape parsing.
+- global(1).h: NUM_ELEM macro corrected (removed trailing semicolon).
+- webui(2).h: request helper now guards duplicate callback and send exceptions.
+- settings.h: language request timeout and guarded send.
+- main(4).cpp: included unchanged.
+
+This patch deliberately does not change IR emission, scanning, code selection, or transmission controls.
+Build/test was not performed; verify with your board/toolchain before flashing.
